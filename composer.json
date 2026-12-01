@@ -1,0 +1,89 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "helgesverre/converse-teams",
+    "description": "Microsoft Teams driver for Laravel Converse.",
+    "keywords": [
+        "laravel",
+        "converse",
+        "microsoft-teams",
+        "teams",
+        "bot",
+        "chatbot",
+        "ai"
+    ],
+    "homepage": "https://github.com/HelgeSverre/converse-teams",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Helge Sverre",
+            "homepage": "https://helgesver.re"
+        }
+    ],
+    "require": {
+        "php": "^8.4",
+        "ext-openssl": "*",
+        "laravel/converse": "^1.0.2"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.15.0",
+        "laravel/pint": "^1.32.3",
+        "mockery/mockery": "^1.6.15",
+        "orchestra/testbench": "^11.3.0",
+        "pestphp/pest": "^5.3.7",
+        "pestphp/pest-plugin-laravel": "^5.0.1",
+        "pestphp/pest-plugin-phpstan": "^5.3.1",
+        "pestphp/pest-plugin-rector": "^5.0.7",
+        "pestphp/pest-plugin-type-coverage": "^5.1.1",
+        "phpstan/extension-installer": "^1.4.3",
+        "rector/rector": "^2.9.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "HelgeSverre\\ConverseTeams\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "HelgeSverre\\ConverseTeams\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "lint": [
+            "rector process",
+            "pint --parallel"
+        ],
+        "test:lint": [
+            "rector process --dry-run",
+            "pint --test --parallel"
+        ],
+        "test:types": "phpstan analyse",
+        "test:type-coverage": "pest --type-coverage --min=100",
+        "test:unit": "pest --coverage --min=100.0",
+        "test": [
+            "@test:lint",
+            "@test:types",
+            "@test:type-coverage",
+            "@test:unit"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "HelgeSverre\\ConverseTeams\\TeamsServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "phpstan/extension-installer": true
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "support": {
+        "issues": "https://github.com/HelgeSverre/converse-teams/issues",
+        "source": "https://github.com/HelgeSverre/converse-teams"
+    }
+}

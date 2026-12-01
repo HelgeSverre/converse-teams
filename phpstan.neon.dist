@@ -1,0 +1,14 @@
+parameters:
+    level: 8
+
+    paths:
+        - config
+        - src
+
+    configDirectories:
+        - config
+
+    ignoreErrors:
+        - identifier: new.static
+
+    tmpDir: build/phpstan

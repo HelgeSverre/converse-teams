@@ -1,0 +1,29 @@
+{
+  "type": "messageDelete",
+  "timestamp": "2022-10-28T17:19:43.1612052Z",
+  "localTimestamp": "2022-10-28T10:19:43.1612052-07:00",
+  "id": "1666977568748",
+  "channelId": "msteams",
+  "serviceUrl": "https://smba.trafficmanager.net/amer/",
+  "from": {
+    "id": "29:1BLjP9j3_TM4mubmQZsYEo7jDyLeLf_YVA9sVPVO7KMAFMjJWB_EUGveb9EVDh9LgoNp9qjnzEBy4kgw83Jf1Kg",
+    "name": "Alex Wilber",
+    "aadObjectId": "976e4d1e-2108-43ee-a092-46a9507c5606"
+  },
+  "conversation": {
+    "conversationType": "personal",
+    "tenantId": "72f988bf-86f1-41af-91ab-2d7cd011db47",
+    "id": "a:1tewuGJ44RkB90tiJNQ_I4q8vyuN5CYA_f-v6f0Vd-Bs3Ce85C73Ah1y8TvyjESsTHWjjgw-gnsuIuCUOWkfOCq6qaUYsk2_-fj93XXXHUMAUzhFFvTnaCU7V4WiMqXQL"
+  },
+  "recipient": {
+    "id": "28:c9e8c047-2a74-40a2-b28a-b162d5f5327c",
+    "name": "Teams TestAgent"
+  },
+  "channelData": {
+    "eventType": "softDeleteMessage",
+    "tenant": {
+      "id": "72f988bf-86f1-41af-91ab-2d7cd011db47"
+    }
+  },
+  "locale": "en-US"
+}

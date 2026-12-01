@@ -1,0 +1,39 @@
+{
+  "type": "message",
+  "id": "1575667809000",
+  "timestamp": "2019-12-06T21:31:00.000Z",
+  "serviceUrl": "https://smba.trafficmanager.net/amer/",
+  "channelId": "msteams",
+  "from": {
+    "id": "29:1I9Is_Sx0O-Iy2rQ7Xz1lcaPKlO9eqmBRTBuW6XzkFtcjqxTjPaCMij8BVMdBcL9L_RwWNJyAHFQb0TRzXgyQvA",
+    "name": "Megan Bowen",
+    "aadObjectId": "c33aafc4-646d-4543-9d4c-abd28e4d2110"
+  },
+  "conversation": {
+    "isGroup": true,
+    "conversationType": "channel",
+    "id": "19:3629591d4b774aa08cb0887902eee7c1@thread.skype;messageid=1575667808184"
+  },
+  "recipient": {
+    "id": "28:c9e8c047-2a74-40a2-b28a-b162d5f5327c",
+    "name": "Teams TestAgent"
+  },
+  "replyToId": "1575667808500",
+  "value": {
+    "converse": {
+      "id": "approve",
+      "value": "42"
+    }
+  },
+  "channelData": {
+    "channel": {
+      "id": "19:3629591d4b774aa08cb0887902eee7c1@thread.skype"
+    },
+    "team": {
+      "id": "19:efa9296d959346209fea44151c742e73@thread.skype"
+    },
+    "tenant": {
+      "id": "72f988bf-86f1-41af-91ab-2d7cd011db47"
+    }
+  }
+}
