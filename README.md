@@ -146,6 +146,37 @@ $thread->addReaction($message->id(), '1f389_partypopper');
 
 Every `Emoji` case maps to a Teams reaction. Any ID from Microsoft's [reactions reference](https://learn.microsoft.com/microsoftteams/platform/agents-in-teams/teams-reactions-reference) also works as a string.
 
+### Images
+
+Images that people paste into a message arrive as attachments, and Converse downloads them for your bot:
+
+```php
+$message->attachments()->first()?->contents();
+```
+
+To send one:
+
+```php
+use Laravel\Converse\Attachment;
+
+$thread->sendAttachment(Attachment::fromPath(storage_path('charts/weekly.png')), 'This week');
+$thread->sendAttachment(Attachment::fromUrl('https://example.com/weekly.png', 'weekly.png', 'image/png'));
+```
+
+Teams shows PNG, JPEG and GIF up to 1024×1024 pixels. Image bytes are limited to 1 MB; send a public HTTPS URL for anything larger.
+
+Documents are not supported. Microsoft requires a certificate credential for file transfers and rejects client secrets, which is what this driver authenticates with.
+
+### Users and channels
+
+```php
+$thread->getUser($message->user());                // name and sign-in name
+Converse::connection('teams')->getChannel($id);    // channel name
+Converse::connection('teams')->findChannel('Engineering/Releases');
+```
+
+These need no extra permissions. The bot can look up users who have written in a conversation it is part of, and channels in teams it has received an activity from. `findChannel()` takes a channel name, or `Team/Channel` when several teams share one.
+
 ### Starting a conversation
 
 ```php
@@ -171,8 +202,10 @@ The app must already be installed for that user.
 | Typing status | Yes |
 | Commands | Yes |
 | Open a direct message | Yes |
-| Attachments | No |
-| Message history, user and channel lookup | No |
+| Images, in and out | Yes |
+| Get a user, get and find a channel | Yes |
+| Message history, find a user by name | With [Microsoft Graph](#microsoft-graph) |
+| Documents and other files | No |
 
 ## Configuration
 
@@ -184,6 +217,7 @@ Set any of these under `converse.connections.teams`:
 | `app_secret` | `TEAMS_APP_SECRET` | Client secret |
 | `tenant_id` | `TEAMS_TENANT_ID` | Activities from any other tenant are rejected. Empty accepts every tenant |
 | `service_url` | `https://smba.trafficmanager.net/teams` | Used until Teams has sent the bot an activity for a conversation. GCC and sovereign clouds use a different host |
+| `graph` | `TEAMS_GRAPH`, off | Read message history and find users through Microsoft Graph |
 | `commands` | `[]` | Command names, without the slash |
 
 ### App manifest
@@ -211,6 +245,37 @@ Private replies and slash commands are switched on in the `bots` section of the 
 
 In channels and group chats Teams only delivers messages that @mention the bot. To receive every message, add the `ChannelMessage.Read.Group` and `ChatMessage.Read.Chat` resource-specific permissions to the manifest.
 
+### Microsoft Graph
+
+Teams bots cannot read past messages or search the directory through the bot API. With `TEAMS_GRAPH=true` the driver uses Microsoft Graph for both:
+
+| Feature | Permission on the app | Granted by |
+| --- | --- | --- |
+| Channel history | `ChannelMessage.Read.Group` | The manifest, when the app is installed in a team |
+| Group chat history | `ChatMessage.Read.Chat` | The manifest, when the app is installed in a chat |
+| Personal chat history | `Chat.Read.All` | An administrator |
+| Find a user by email or name | `User.Read.All` | An administrator |
+
+The first two are resource-specific permissions and go in the manifest:
+
+```json
+{
+    "webApplicationInfo": { "id": "{{TEAMS_APP_ID}}", "resource": "https://RscBasedStoreApp" },
+    "authorization": {
+        "permissions": {
+            "resourceSpecific": [
+                { "name": "ChannelMessage.Read.Group", "type": "Application" },
+                { "name": "ChatMessage.Read.Chat", "type": "Application" }
+            ]
+        }
+    }
+}
+```
+
+While `graph` is off, Converse reads history from the messages it has stored itself. Once it is on, a missing permission fails the call.
+
+Users in Graph history carry their Entra object ID unless they have already written to the bot, in which case they carry the same ID as in live messages.
+
 ## Security
 
 Every request to the webhook is checked before it reaches your bot:
@@ -234,6 +299,10 @@ These points come from documentation and have not been confirmed against a live 
 - Whether every activity type carries a tenant ID. Activities without one are rejected while `tenant_id` is set.
 - Whether button clicks in channels carry the channel ID that callback buttons rely on.
 - How @mentions render. Messages containing one are sent in Teams' default Markdown mode, not extended mode.
+- Image download and upload, and how Teams delivers images posted in channels.
+- Member and channel lookups: whether the member endpoint accepts a chat ID and an Entra object ID.
+- Personal chat history, which only works when Teams sends the chat ID with an activity (a preview field).
+- Everything under [Microsoft Graph](#microsoft-graph), including whether a user found there can be messaged by Entra object ID and whether Graph message IDs match the bot API's.
 
 ## Testing
 

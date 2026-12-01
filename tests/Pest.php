@@ -96,3 +96,25 @@ function fakeConnector(array $responses = []): void
         'smba.trafficmanager.net/*' => Http::response(['id' => '1700000000001']),
     ]);
 }
+
+/**
+ * @param  array<string, mixed>  $routes
+ */
+function fakeRoutes(array $routes): void
+{
+    uksort($routes, fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+    Http::fake(function (Illuminate\Http\Client\Request $request) use ($routes) {
+        if (str_contains($request->url(), 'login.microsoftonline.com')) {
+            return Http::response(['token_type' => 'Bearer', 'expires_in' => 3600, 'access_token' => str_contains((string) $request->body(), 'graph.microsoft.com') ? 'graph-token' : 'connector-token']);
+        }
+
+        foreach ($routes as $fragment => $response) {
+            if (str_contains(urldecode($request->url()), $fragment)) {
+                return is_array($response) ? Http::response($response) : $response;
+            }
+        }
+
+        return Http::response(['error' => ['code' => 'NotFound']], 404);
+    });
+}

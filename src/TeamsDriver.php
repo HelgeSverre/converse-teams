@@ -6,6 +6,9 @@ namespace HelgeSverre\ConverseTeams;
 
 use Carbon\CarbonImmutable;
 use HelgeSverre\ConverseTeams\Concerns\ConfiguresTeamsApp;
+use HelgeSverre\ConverseTeams\Concerns\ReadsGraph;
+use HelgeSverre\ConverseTeams\Concerns\ResolvesUsersAndChannels;
+use HelgeSverre\ConverseTeams\Concerns\TransfersImages;
 use HelgeSverre\ConverseTeams\Concerns\VerifiesActivities;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Client\RequestException;
@@ -28,9 +31,16 @@ use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
+use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
+use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
+use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
+use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsSendEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Concerns\RetriesRateLimits;
@@ -45,10 +55,13 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Symfony\Component\HttpFoundation\Response;
 
-class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsEditMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendEphemeralMessages, SupportsUpdateStatuses
+class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
     use ConfiguresTeamsApp;
+    use ReadsGraph;
+    use ResolvesUsersAndChannels;
     use RetriesRateLimits;
+    use TransfersImages;
     use VerifiesActivities;
 
     protected const string CARD_ACTION = 'adaptiveCard/action';
@@ -130,7 +143,7 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
 
         $thread = $this->thread($payload);
 
-        $this->remember($thread->channel()->id(), $payload);
+        $this->remember($thread, $payload);
 
         yield from match ($payload['type'] ?? null) {
             'message' => $this->messageEvents($payload, $thread),
@@ -260,7 +273,8 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
         )->withMention($this->mentionsBot($activity))
             ->withDirectMessage($thread->isDirectMessage())
             ->withId($this->activityId($activity))
-            ->withEventId($this->activityId($activity));
+            ->withEventId($this->activityId($activity))
+            ->withAttachments($this->attachments($activity));
     }
 
     /**
@@ -507,18 +521,57 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
     /**
      * @param  array<string, mixed>  $activity
      */
-    protected function remember(string $channel, array $activity): void
+    protected function remember(Thread $thread, array $activity): void
     {
+        $channel = $thread->channel()->id();
         $serviceUrl = $activity['serviceUrl'] ?? null;
+        $serviceUrl = is_string($serviceUrl) && $serviceUrl !== '' ? $serviceUrl : null;
+        $team = data_get($activity, 'channelData.team.id');
 
-        if (is_string($serviceUrl) && $serviceUrl !== '' && $serviceUrl !== $this->cache()->get($this->cacheKey('service-url', $channel))) {
-            $this->cache()->forever($this->cacheKey('service-url', $channel), $serviceUrl);
+        $this->rememberContext($channel, [
+            'service_url' => $serviceUrl,
+            'team' => $team,
+            'group' => data_get($activity, 'channelData.team.aadGroupId'),
+            'direct' => $thread->isDirectMessage(),
+        ]);
+
+        if (is_string($team) && $serviceUrl !== null) {
+            $this->rememberTeam($team, $serviceUrl);
         }
+
+        $member = ['channel' => $channel, 'id' => data_get($activity, 'from.id')];
+
+        foreach ([$member['id'], data_get($activity, 'from.aadObjectId')] as $id) {
+            if (is_string($id) && $id !== '' && $this->cache()->get($this->cacheKey('member', $id)) !== $member) {
+                $this->cache()->forever($this->cacheKey('member', $id), $member);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    protected function rememberContext(string $channel, array $values): void
+    {
+        $known = $this->context($channel);
+        $context = array_replace($known, Arr::whereNotNull($values));
+
+        if ($context !== $known) {
+            $this->cache()->forever($this->cacheKey('context', $channel), $context);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function context(string $channel): array
+    {
+        return (array) $this->cache()->get($this->cacheKey('context', $channel));
     }
 
     protected function serviceUrl(Thread $thread): string
     {
-        return (string) ($this->cache()->get($this->cacheKey('service-url', $thread->channel()->id())) ?? $this->defaultServiceUrl());
+        return (string) ($this->context($thread->channel()->id())['service_url'] ?? $this->defaultServiceUrl());
     }
 
     protected function defaultServiceUrl(): string
@@ -526,9 +579,10 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
         return (string) ($this->config['service_url'] ?? '');
     }
 
-    protected function accessToken(): string
+    protected function accessToken(string $scope = self::SCOPE): string
     {
-        $cached = $this->cache()->get($this->cacheKey('access-token'));
+        $key = $this->cacheKey('access-token', $scope);
+        $cached = $this->cache()->get($key);
 
         if (is_string($cached) && $cached !== '') {
             return $cached;
@@ -540,7 +594,7 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
             'grant_type' => 'client_credentials',
             'client_id' => $this->token('app_id'),
             'client_secret' => $this->token('app_secret'),
-            'scope' => static::SCOPE,
+            'scope' => $scope,
         ]);
 
         $token = (string) $response->json('access_token', '');
@@ -553,7 +607,7 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
             ), $response);
         }
 
-        $this->cache()->put($this->cacheKey('access-token'), $token, max(1, (int) $response->json('expires_in', 0) - static::TOKEN_EXPIRY_MARGIN));
+        $this->cache()->put($key, $token, max(1, (int) $response->json('expires_in', 0) - static::TOKEN_EXPIRY_MARGIN));
 
         return $token;
     }
@@ -567,11 +621,21 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
     {
         $url = Str::rtrim($target instanceof Thread ? $this->serviceUrl($target) : $target, '/').'/v3/'.$path;
 
+        return $this->request($method, $url, static::SCOPE, $payload, $query);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, string>  $query
+     * @return array<string, mixed>
+     */
+    protected function request(string $method, string $url, string $scope, array $payload = [], array $query = []): array
+    {
         try {
             $response = Http::timeout(static::API_TIMEOUT)
                 ->setHandler($this->handler())
                 ->retry(2, $this->rateLimitWait(...), $this->waitsOutRateLimit(...))
-                ->withToken($this->accessToken())
+                ->withToken($this->accessToken($scope))
                 ->acceptJson()
                 ->send($method, $url, array_filter(['json' => $payload, 'query' => $query]))
                 ->throw();
@@ -579,7 +643,7 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
             throw $this->requestFailed(sprintf(
                 'Teams API call [%s %s] failed with status [%d] and error [%s].',
                 $method,
-                $path,
+                Str::after((string) parse_url($url, PHP_URL_PATH), '/v3/'),
                 $requestException->response->status(),
                 (string) ($requestException->response->json('error.message') ?? $requestException->response->json('error.code') ?? 'unknown error'),
             ), $requestException->response);
